@@ -29,7 +29,9 @@ export default function ProductDetails({ product }) {
   const [justAdded, setJustAdded] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
+  const isOutOfStock = Number(product.stock) <= 0;
  function handleAddToCart() {
+  if (isOutOfStock) return;
   addToCart(product, quantity);
 
   setJustAdded(true);
@@ -127,22 +129,33 @@ export default function ProductDetails({ product }) {
           </ul>
         )}
 
+          {!isOutOfStock && (
+
         <div className="mt-6 flex items-center gap-4">
-          <QuantitySelector value={quantity} onChange={setQuantity} />
+          <QuantitySelector
+  value={quantity}
+  onChange={setQuantity}
+  max={Number(product.stock) || 0}
+/>
           <span className="text-sm text-[#707a6c]">{product.unit} per unit</span>
         </div>
+        )}
 
         <div className="mt-6 flex items-center gap-3">
           <button
             type="button"
             onClick={handleAddToCart}
+            disabled={isOutOfStock}
             className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors duration-200 ${
               justAdded
                 ? "bg-[#88d982] text-[#0b2012]"
                 : "bg-[#1c6d24] text-white hover:bg-[#155a1d]"
             }`}
-          >
-            {justAdded ? (
+          >    
+          {isOutOfStock ? (
+  "Out of Stock"
+) :
+            justAdded ? (
               <>
                 <Check className="h-4 w-4" aria-hidden="true" />
                 Added to Cart

@@ -12,10 +12,14 @@ const getCartByUserId = async (userId) => {
             ci.quantity,
             p.name,
             p.price,
-            p.image_url
+            p.image_url,
+            p.stock,
+            cat.name AS category,
+            p.unit
          FROM cart c
          LEFT JOIN cart_items ci ON c.id = ci.cart_id
          LEFT JOIN products p ON ci.product_id = p.id
+         LEFT JOIN categories cat ON p.category_id = cat.id
          WHERE c.user_id = ?
          AND ci.id IS NOT NULL`,
         [userId]
@@ -37,8 +41,13 @@ const createCart = async (userId) => {
 };
 
 // ADD ITEM TO CART
-const addItemToCart = async (cartId, productId, quantity) => {
 
+
+const addItemToCart = async (cartId, productId, quantity) => {
+   
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new Error("Quantity must be a positive integer");
+}
     // Check product and stock
     const [products] = await db.query(
         `SELECT stock

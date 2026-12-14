@@ -7,7 +7,8 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import { Mail, Leaf, ArrowRight, Loader2 } from "lucide-react";
+import { Mail, Leaf, ArrowRight, Loader2, User, Phone } from "lucide-react";
+import api from "@/lib/api";
 
 import { auth } from "@/lib/firebase";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
@@ -46,7 +47,8 @@ const MODE_CONTENT = {
  */
 export default function AuthForm() {
   const router = useRouter();
-
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [mode, setMode] = useState("login"); // "login" | "signup" | "forgot"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,6 +56,7 @@ export default function AuthForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [profileRequired, setProfileRequired] = useState(false);
 
   const content = MODE_CONTENT[mode];
 
@@ -66,6 +69,14 @@ export default function AuthForm() {
   }
 
   function validate() {
+if (mode === "signup" || profileRequired) {
+  if (!name.trim()) return "Please enter your full name.";
+
+  if (!/^[0-9]{10}$/.test(phone.trim())) {
+    return "Please enter a valid 10-digit phone number.";
+  }
+}
+
     if (!email.trim()) return "Please enter your email address.";
     if (!EMAIL_PATTERN.test(email.trim())) {
       return "Please enter a valid email address.";
@@ -86,47 +97,82 @@ export default function AuthForm() {
     return null;
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
 
-    const validationError = validate();
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+async function handleSubmit(e) {
+  e.preventDefault();
+  setError("");
+  setSuccess("");
 
-    setIsLoading(true);
-    try {
-      if (mode === "login") {
-    const userCredential = await signInWithEmailAndPassword(
+  const validationError = validate();
+  if (validationError) {
+    setError(validationError);
+    return;
+  }
+
+  setIsLoading(true);
+
+  try {
+    // Existing Firebase user needs to complete MySQL profile
+ 
+    if (profileRequired) {
+  await api.post("/users/sync", {
+    name: name.trim(),
+    phone: phone.trim(),
+  });
+
+  await api.post("/cart");
+
+  router.push("/");
+  return;
+}
+
+    if (mode === "login") {
+      await signInWithEmailAndPassword(
         auth,
         email.trim(),
         password
-    );
+      );
 
-    const user = userCredential.user;
+      // Check whether user exists in MySQL
+      const response = await api.get("/users/check");
 
-    const token = await user.getIdToken();
-
-   console.log("Firebase ID Token:", token);
-   console.log("Firebase UID:", user.uid);
-
-    router.push("/");
-} else if (mode === "signup") {
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (response.data.exists) {
+        await api.post("/cart");
         router.push("/");
       } else {
-        await sendPasswordResetEmail(auth, email.trim());
-        setSuccess("Check your inbox for a link to reset your password.");
+        setProfileRequired(true);
+        setSuccess("Please complete your profile to continue.");
       }
-    } catch (err) {
-      setError(getAuthErrorMessage(err));
-    } finally {
-      setIsLoading(false);
+
+    } else if (mode === "signup") {
+  await createUserWithEmailAndPassword(
+    auth,
+    email.trim(),
+    password
+  );
+
+  await api.post("/users/sync", {
+    name: name.trim(),
+    phone: phone.trim(),
+  });
+
+  await api.post("/cart");
+
+  router.push("/");
+} else {
+      await sendPasswordResetEmail(auth, email.trim());
+      setSuccess("Check your inbox for a link to reset your password.");
     }
+
+  } catch (err) {
+    setError(
+      err.response?.data?.message || getAuthErrorMessage(err)
+    );
+  } finally {
+    setIsLoading(false);
   }
+}
+
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-neutral-50 px-4 py-12">
@@ -185,7 +231,44 @@ export default function AuthForm() {
             </div>
           )}
 
+          
+
           <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            {mode === "signup" && (
+  <>
+    <div>
+      <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-neutral-700">
+        Full Name
+      </label>
+      <Input
+        id="name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Enter your full name"
+        autoComplete="name"
+        required
+        className="h-11 w-full rounded-xl border-neutral-200 bg-neutral-50 text-sm"
+      />
+    </div>
+
+    <div>
+      <label htmlFor="phone" className="mb-1.5 block text-sm font-medium text-neutral-700">
+        Phone Number
+      </label>
+      <Input
+        id="phone"
+        type="tel"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        placeholder="10-digit mobile number"
+        maxLength={10}
+        autoComplete="tel"
+        required
+        className="h-11 w-full rounded-xl border-neutral-200 bg-neutral-50 text-sm"
+      />
+    </div>
+  </>
+)}
             {/* Email */}
             <div>
               <label
@@ -205,6 +288,7 @@ export default function AuthForm() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  disabled={profileRequired}
                   placeholder="you@example.com"
                   autoComplete="email"
                   required
@@ -214,7 +298,7 @@ export default function AuthForm() {
             </div>
 
             {/* Password — not shown in forgot-password mode */}
-            {mode !== "forgot" && (
+            {mode !== "forgot" && !profileRequired && (
               <PasswordInput
                 id="password"
                 label="Password"
@@ -273,11 +357,11 @@ export default function AuthForm() {
               {isLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  {content.loadingLabel}
+                  {profileRequired ? "Saving Profile..." : content.loadingLabel}
                 </>
               ) : (
                 <>
-                  {content.submitLabel}
+                  {profileRequired ? "Complete Profile" : content.submitLabel}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </>
               )}

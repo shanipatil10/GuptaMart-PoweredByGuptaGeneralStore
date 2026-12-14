@@ -68,6 +68,36 @@ import { useEffect, useState } from "react";
 import ProductCard from "@/components/product/ProductCard";
 import api from "@/lib/api";
 
+function resolveProductImage(item = {}) {
+  const name = String(item.name || "").toLowerCase();
+
+  if (item.image_url) {
+    return item.image_url;
+  }
+
+  if (name.includes("butter")) {
+    return "/images/products/Amul-Butter-100g.jpg";
+  }
+
+  if (name.includes("milk")) {
+    return "/images/products/milk.png";
+  }
+
+  if (name.includes("tomato")) {
+    return "/images/products/tomatoes.png";
+  }
+
+  if (name.includes("atta")) {
+    return "/images/products/atta.png";
+  }
+
+  if (name.includes("parle") || name.includes("biscuit")) {
+    return "/images/products/parle-g.png";
+  }
+
+  return "/images/products/milk.png";
+}
+
 export default function FeaturedProducts() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -145,9 +175,8 @@ export default function FeaturedProducts() {
                   ...product,
                   category: "Groceries",
                   price: Number(product.price),
-                  image:
-                    product.image_url || "/images/products/milk.png",
-                  href: null,
+                  image: resolveProductImage(product),
+                  href: `/product/${product.id}`,
                 }}
               />
             ))}

@@ -96,10 +96,48 @@ const deleteUser = async (id) => {
     return true;
 };
 
+
+const getUserByFirebaseUid = async (firebaseUid) => {
+    const [rows] = await db.query(
+        `SELECT id, firebase_uid, name, email, phone, role
+         FROM users WHERE firebase_uid = ?`,
+        [firebaseUid]
+    );
+
+    return rows[0] || null;
+};
+
+const syncUser = async (firebaseUid, name, email, phone) => {
+    const existingUser = await getUserByFirebaseUid(firebaseUid);
+
+    if (existingUser) {
+        await db.query(
+            `UPDATE users
+             SET name = ?, email = ?, phone = ?
+             WHERE firebase_uid = ?`,
+            [name, email, phone, firebaseUid]
+        );
+
+        return await getUserByFirebaseUid(firebaseUid);
+    }
+
+    const [result] = await db.query(
+        `INSERT INTO users
+         (firebase_uid, name, email, phone, role)
+         VALUES (?, ?, ?, ?, 'customer')`,
+        [firebaseUid, name, email, phone]
+    );
+
+    return await getUserById(result.insertId);
+};
+
+
 module.exports = {
     getAllUsers,
     getUserById,
+    getUserByFirebaseUid,
     createUser,
     updateUser,
-    deleteUser
+    deleteUser,
+    syncUser
 };

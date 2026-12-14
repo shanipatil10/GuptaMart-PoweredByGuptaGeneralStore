@@ -3,11 +3,110 @@
   import Footer from "@/components/layout/Footer";
   import ProductCard from "@/components/product/ProductCard";
   import ProductDetails from "@/components/product/ProductDetails";
-  import { getProductById, getRelatedProducts } from "@/lib/data/products";
+  const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+  function resolveProductImage(item = {}) {
+    const name = String(item.name || item.product_name || "").toLowerCase();
+
+    if (item.image_url) {
+      return item.image_url;
+    }
+
+    if (name.includes("butter")) {
+      return "/images/products/Amul-Butter-100g.jpg";
+    }
+
+    if (name.includes("milk")) {
+      return "/images/products/milk.png";
+    }
+
+    if (name.includes("tomato")) {
+      return "/images/products/tomatoes.png";
+    }
+
+    if (name.includes("atta")) {
+      return "/images/products/atta.png";
+    }
+
+    if (name.includes("parle") || name.includes("biscuit")) {
+      return "/images/products/parle-g.png";
+    }
+
+    return "/images/products/milk.png";
+  }
+
+  async function fetchProductById(id) {
+  const response = await fetch(
+    `${API_URL}/products/${encodeURIComponent(id)}`,
+    { cache: "no-store" }
+  );
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(`Product API failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (!data.success || !data.product) {
+    throw new Error("Invalid product API response");
+  }
+
+  const item = data.product;
+  const image = resolveProductImage(item);
+
+  return {
+    ...item,
+    id: String(item.id),
+    category: "Groceries",
+    categoryHref: "/categories",
+    unit: item.unit || "1 unit",
+    price: Number(item.price),
+    image,
+    gallery: [image],
+    highlights: [],
+  };
+}
+
+
+async function fetchRelatedProducts(currentProductId) {
+  const response = await fetch(`${API_URL}/products`, {
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Products API failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (!data.success || !Array.isArray(data.products)) {
+    throw new Error("Invalid products API response");
+  }
+
+  return data.products
+    .filter(
+      (item) => String(item.id) !== String(currentProductId)
+    )
+    .slice(0, 3)
+    .map((item) => ({
+      ...item,
+      id: String(item.id),
+      category: "Groceries",
+      unit: item.unit || "1 unit",
+      price: Number(item.price),
+      image: resolveProductImage(item),
+      href: `/product/${item.id}`,
+    }));
+}
+
 
   export async function generateMetadata({ params }) {
     const { id } = await params;
-    const product = getProductById(id);
+    const product = await fetchProductById(id);
 
     if (!product) {
       return { title: "Product Not Found | GuptaMart" };
@@ -21,13 +120,14 @@
 
   export default async function ProductPage({ params }) {
     const { id } = await params;
-    const product = getProductById(id);
+    const product = await fetchProductById(id);
 
     if (!product) {
       notFound();
     }
 
-    const relatedProducts = getRelatedProducts(product.id, 3);
+   // const relatedProducts = getRelatedProducts(product.id, 3);
+   const relatedProducts = await fetchRelatedProducts(product.id);
 
     return (
       <>

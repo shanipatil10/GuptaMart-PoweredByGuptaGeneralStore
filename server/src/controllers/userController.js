@@ -127,10 +127,79 @@ const deleteUser = async (req, res) => {
     }
 };
 
+//sync user with firebase uid
+
+const syncUser = async (req, res) => {
+  try {
+    const { name, phone } = req.body;
+    const firebaseUid = req.user.uid;
+    const email = req.user.email;
+
+    if (!name?.trim() || !phone?.trim() || !email) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, phone and email are required",
+      });
+    }
+
+    if (!/^[0-9]{10}$/.test(phone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid phone number",
+      });
+    }
+
+    const user = await userService.syncUser(
+      firebaseUid,
+      name.trim(),
+      email,
+      phone.trim()
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "User synced successfully",
+      user,
+    });
+  } catch (error) {
+    console.error("User Sync Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to sync user",
+    });
+  }
+};
+
+const checkUser = async (req, res) => {
+    try {
+        const firebaseUid = req.user.uid;
+
+        const user = await userService.getUserByFirebaseUid(firebaseUid);
+
+        return res.status(200).json({
+            success: true,
+            exists: !!user,
+            user: user || null
+        });
+
+    } catch (error) {
+        console.error("Check User Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to check user"
+        });
+    }
+};
+
+
+
 module.exports = {
     getUsers,
     getUserById,
     createUser,
     updateUser,
-    deleteUser
+    deleteUser,
+    syncUser,
+    checkUser
 };

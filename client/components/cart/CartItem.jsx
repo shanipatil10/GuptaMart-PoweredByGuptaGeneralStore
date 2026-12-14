@@ -74,6 +74,7 @@ export default function CartItem({ item }) {
           <QuantitySelector
             value={item.quantity}
             onChange={handleQuantityChange}
+            max={Number(item.stock ?? 20)}
           />
         </div>
       </div>

@@ -11,6 +11,7 @@ const CATEGORIES = [
 ];
 
 /**
+ * 
  * CategoryGrid
  * "Shop by Category" section. Categories are read from a small static
  * array so this can be swapped for API data later without touching the

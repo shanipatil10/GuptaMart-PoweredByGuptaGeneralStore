@@ -26,6 +26,7 @@ export default function CheckoutPage() {
 
   const [values, setValues] = useState(INITIAL_VALUES);
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [order, setOrder] = useState(null);
 
@@ -63,9 +64,13 @@ export default function CheckoutPage() {
       clearCart();
 
       setOrder(result);
-    } finally {
-      setIsSubmitting(false);
     }
+     catch (error) {
+  console.error("Failed to place order:", error);
+  setSubmitError("We couldn't place your order. Please try again.");
+} finally {
+  setIsSubmitting(false);
+} 
   }
 
   if (order) {
@@ -138,6 +143,15 @@ export default function CheckoutPage() {
               reach you at the right place.
             </p>
           </section>
+
+          {submitError && (
+  <p
+    role="alert"
+    className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+  >
+    {submitError}
+  </p>
+)}
 
           <section className="grid gap-8 lg:grid-cols-[1fr_380px]">
             <DeliveryForm values={values} errors={errors} onChange={handleChange} />

@@ -24,7 +24,8 @@ export default function ProductCard({ product }) {
 
   const href =
     product.href === null ? null : product.href ?? `/product/${product.id}`;
-
+    console.log("Product:", product.name, "Link:", href);
+    
   function handleAdd() {
     addToCart(product, 1);
 

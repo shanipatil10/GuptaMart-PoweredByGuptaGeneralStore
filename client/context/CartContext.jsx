@@ -1,16 +1,43 @@
+
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import api from "@/lib/api";
 
 const CartContext = createContext(null);
-
 const STORAGE_KEY = "guptamart-cart";
+
+function mapDatabaseCart(rows) {
+  return rows.map((row) => ({
+    id: row.product_id,
+    cartItemId: row.cart_item_id,
+    name: row.name,
+    category: row.category,
+    unit: row.unit,
+    price: Number(row.price),
+    image: row.image_url,
+    quantity: Number(row.quantity),
+    stock: Number(row.stock),
+  }));
+}
 
 export function CartProvider({ children }) {
   const [cartItems, setCartItems] = useState([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [user, setUser] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isCartReady, setIsCartReady] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
 
-  // Load cart from localStorage after the component mounts.
+  // Load guest cart from LocalStorage
 useEffect(() => {
   let storedCart = [];
 
@@ -36,18 +63,122 @@ useEffect(() => {
   return () => clearTimeout(timer);
 }, []);
 
-  // Persist cart whenever it changes.
+  // Listen for Firebase authentication
   useEffect(() => {
-    if (!isHydrated) return;
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthReady(true);
+    });
 
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cartItems));
-    } catch (error) {
-      console.error("Failed to save cart:", error);
+    return () => unsubscribe();
+  }, []);
+
+  // Save guest cart and sync logged-in cart
+  useEffect(() => {
+    if (!isHydrated || !authReady) return;
+
+    if (!user) {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(cartItems)
+    );
+  } catch (error) {
+    console.error("Failed to save cart:", error);
+  }
+
+  const timer = setTimeout(() => {
+    setIsCartReady(true);
+  }, 0);
+
+  return () => clearTimeout(timer);
+}
+
+    let cancelled = false;
+
+    async function syncCart() {
+      setIsSyncing(true);
+
+      try {
+        // Check whether the MySQL user exists
+        await api.get("/users/check");
+
+        // Ensure cart exists
+        await api.post("/cart");
+
+        // Read guest cart before merging
+        const savedCart = localStorage.getItem(STORAGE_KEY);
+        const guestItems = savedCart ? JSON.parse(savedCart) : [];
+
+        if (Array.isArray(guestItems) && guestItems.length > 0) {
+          for (const item of guestItems) {
+            await api.post("/cart/items", {
+              product_id: item.id,
+              quantity: item.quantity,
+            });
+          }
+        }
+
+        // Fetch latest database cart
+        const response = await api.get("/cart");
+
+        if (!cancelled) {
+          setCartItems(mapDatabaseCart(response.data.cart || []));
+          localStorage.removeItem(STORAGE_KEY);
+          setIsCartReady(true);
+        }
+      } catch (error) {
+        console.error("Cart sync failed:", error);
+      } finally {
+        if (!cancelled) {
+          setIsSyncing(false);
+          setIsCartReady(true);
+        }
+      }
     }
-  }, [cartItems, isHydrated]);
 
-  function addToCart(product, quantity = 1) {
+    syncCart();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, isHydrated, authReady]);
+
+  // Fetch latest database cart after a successful operation
+  async function refreshCart() {
+    const response = await api.get("/cart");
+    setCartItems(mapDatabaseCart(response.data.cart || []));
+  }
+
+  // ADD TO CART
+  async function addToCart(product, quantity = 1) {
+    const requestedQuantity = Math.max(
+      1,
+      Math.floor(Number(quantity) || 1)
+    );
+
+    const stock = Number(product.stock ?? 0);
+
+    if (stock <= 0) return;
+
+    if (user) {
+      try {
+        await api.post("/cart/items", {
+          product_id: product.id,
+          quantity: requestedQuantity,
+        });
+
+        await refreshCart();
+      } catch (error) {
+        console.error(
+          "Add to cart failed:",
+          error.response?.data?.message || error.message
+        );
+      }
+
+      return;
+    }
+
     setCartItems((currentItems) => {
       const existingItem = currentItems.find(
         (item) => item.id === product.id
@@ -58,7 +189,11 @@ useEffect(() => {
           item.id === product.id
             ? {
                 ...item,
-                quantity: Math.min(item.quantity + quantity, 20),
+                stock,
+                quantity: Math.min(
+                  item.quantity + requestedQuantity,
+                  stock
+                ),
               }
             : item
         );
@@ -71,47 +206,120 @@ useEffect(() => {
           name: product.name,
           category: product.category,
           unit: product.unit,
-          price: product.price,
+          price: Number(product.price),
           image: product.image,
-          quantity: Math.min(quantity, 20),
+          quantity: Math.min(requestedQuantity, stock),
+          stock,
         },
       ];
     });
   }
 
-  function updateQuantity(productId, quantity) {
+  // UPDATE QUANTITY
+  async function updateQuantity(productId, quantity) {
+    const newQuantity = Math.max(
+      1,
+      Math.floor(Number(quantity) || 1)
+    );
+
+    const item = cartItems.find(
+      (cartItem) => cartItem.id === productId
+    );
+
+    if (!item) return;
+
+    const finalQuantity = Math.min(
+      newQuantity,
+      Number(item.stock ?? 20)
+    );
+
+    if (user) {
+      try {
+        await api.put(`/cart/items/${item.cartItemId}`, {
+          quantity: finalQuantity,
+        });
+
+        await refreshCart();
+      } catch (error) {
+        console.error(
+          "Update cart failed:",
+          error.response?.data?.message || error.message
+        );
+      }
+
+      return;
+    }
+
     setCartItems((currentItems) =>
-      currentItems.map((item) =>
-        item.id === productId
-          ? {
-              ...item,
-              quantity: Math.min(Math.max(quantity, 1), 20),
-            }
-          : item
+      currentItems.map((cartItem) =>
+        cartItem.id === productId
+          ? { ...cartItem, quantity: finalQuantity }
+          : cartItem
       )
     );
   }
 
-  function removeFromCart(productId) {
+  // REMOVE ITEM
+  async function removeFromCart(productId) {
+    const item = cartItems.find(
+      (cartItem) => cartItem.id === productId
+    );
+
+    if (!item) return;
+
+    if (user) {
+      try {
+        await api.delete(`/cart/items/${item.cartItemId}`);
+        await refreshCart();
+      } catch (error) {
+        console.error(
+          "Remove cart item failed:",
+          error.response?.data?.message || error.message
+        );
+      }
+
+      return;
+    }
+
     setCartItems((currentItems) =>
       currentItems.filter((item) => item.id !== productId)
     );
   }
 
-  function clearCart() {
+  // CLEAR CART
+  async function clearCart() {
+    if (user) {
+      try {
+        for (const item of cartItems) {
+          await api.delete(`/cart/items/${item.cartItemId}`);
+        }
+
+        setCartItems([]);
+      } catch (error) {
+        console.error("Clear cart failed:", error);
+        await refreshCart();
+      }
+
+      return;
+    }
+
     setCartItems([]);
   }
 
   const cartCount = useMemo(
     () =>
-      cartItems.reduce((total, item) => total + item.quantity, 0),
+      cartItems.reduce(
+        (total, item) => total + Number(item.quantity),
+        0
+      ),
     [cartItems]
   );
 
   const subtotal = useMemo(
     () =>
       cartItems.reduce(
-        (total, item) => total + item.price * item.quantity,
+        (total, item) =>
+          total + Number(item.price) * Number(item.quantity),
         0
       ),
     [cartItems]
@@ -126,6 +334,8 @@ useEffect(() => {
     cartCount,
     subtotal,
     isHydrated,
+    isSyncing,
+    isCartReady,
   };
 
   return (
