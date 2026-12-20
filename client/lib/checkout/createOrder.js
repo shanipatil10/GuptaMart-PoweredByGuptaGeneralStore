@@ -1,39 +1,49 @@
-/**
- * createOrder
- * Temporary frontend-only order submission. Simulates network latency
- * and returns a locally-generated order confirmation — nothing is sent
- * anywhere yet, and no order is actually persisted.
- *
- * Replace the body of this function once Express + MySQL is ready:
- *
- *   export async function createOrder(orderData) {
- *     const res = await fetch("/api/orders", {
- *       method: "POST",
- *       headers: { "Content-Type": "application/json" },
- *       body: JSON.stringify(orderData),
- *     });
- *     if (!res.ok) throw new Error("Failed to place order");
- *     return res.json(); // { id, total, ... } from the server
- *   }
- *
- * The caller (checkout page) already treats this as async and already
- * handles thrown errors, so swapping the implementation above is the
- * only change required — no component needs to change.
- */
+
+import { auth } from "@/lib/firebase";
+
 export async function createOrder(orderData) {
-  await new Promise((resolve) => setTimeout(resolve, 900));
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please login before placing your order.");
+  }
+
+  const token = await user.getIdToken();
+
+  const API_URL =
+    process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  const response = await fetch(`${API_URL}/orders/checkout`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      customer_name: orderData.customer.name,
+      phone: orderData.customer.mobile,
+      address: orderData.customer.address,
+      landmark: orderData.customer.landmark,
+      pincode: orderData.customer.pincode,
+      payment_method: "COD",
+    }),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to place order.");
+  }
+
+  const order = result.order;
 
   return {
-    id: generateTemporaryOrderId(),
-    placedAt: new Date().toISOString(),
-    total: orderData.total,
-    itemCount: orderData.items.reduce((sum, item) => sum + item.quantity, 0),
+    id: order.id,
+    placedAt: order.created_at || new Date().toISOString(),
+    total: Number(order.total_amount),
+    itemCount: order.items.reduce(
+      (sum, item) => sum + Number(item.quantity),
+      0
+    ),
   };
-}
-
-// Temporary, frontend-only order ID. Once the backend is connected,
-// the real order ID comes from MySQL and this helper is deleted.
-function generateTemporaryOrderId() {
-  const random = Math.floor(1000 + Math.random() * 9000);
-  return `GM-${Date.now().toString().slice(-6)}${random}`;
 }

@@ -157,7 +157,10 @@ useEffect(() => {
       Math.floor(Number(quantity) || 1)
     );
 
-    const stock = Number(product.stock ?? 0);
+    const stockValue = Number(product.stock);
+    const stock = Number.isFinite(stockValue) && stockValue >= 0
+      ? stockValue
+      : 1;
 
     if (stock <= 0) return;
 
@@ -287,24 +290,9 @@ useEffect(() => {
   }
 
   // CLEAR CART
-  async function clearCart() {
-    if (user) {
-      try {
-        for (const item of cartItems) {
-          await api.delete(`/cart/items/${item.cartItemId}`);
-        }
-
-        setCartItems([]);
-      } catch (error) {
-        console.error("Clear cart failed:", error);
-        await refreshCart();
-      }
-
-      return;
-    }
-
-    setCartItems([]);
-  }
+async function clearCart() {
+  setCartItems([]);
+}
 
   const cartCount = useMemo(
     () =>

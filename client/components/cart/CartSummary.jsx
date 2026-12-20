@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Banknote, ShoppingBag } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 
-export default function CartSummary() {
+export default function CartSummary() { 
   const { subtotal } = useCart();
 
   return (

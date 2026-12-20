@@ -36,10 +36,13 @@
   }
 
   async function fetchProductById(id) {
-  const response = await fetch(
-    `${API_URL}/products/${encodeURIComponent(id)}`,
-    { cache: "no-store" }
-  );
+    const [response, categoriesResponse] = await Promise.all([
+      fetch(
+        `${API_URL}/products/${encodeURIComponent(id)}`,
+        { cache: "no-store" }
+      ),
+      fetch(`${API_URL}/categories`, { cache: "no-store" }),
+    ]);
 
   if (response.status === 404) {
     return null;
@@ -49,7 +52,10 @@
     throw new Error(`Product API failed: ${response.status}`);
   }
 
-  const data = await response.json();
+  const [data, categoriesData] = await Promise.all([
+    response.json(),
+    categoriesResponse.ok ? categoriesResponse.json() : { categories: [] },
+  ]);
 
   if (!data.success || !data.product) {
     throw new Error("Invalid product API response");
@@ -57,12 +63,18 @@
 
   const item = data.product;
   const image = resolveProductImage(item);
+  const category =
+    (categoriesData.categories || []).find(
+      (entry) => String(entry.id) === String(item.category_id)
+    ) || null;
 
   return {
     ...item,
     id: String(item.id),
-    category: "Groceries",
-    categoryHref: "/categories",
+    category: category?.name || "Groceries",
+    categoryHref: category
+      ? `/categories#category-${category.id}`
+      : "/categories",
     unit: item.unit || "1 unit",
     price: Number(item.price),
     image,
@@ -73,29 +85,38 @@
 
 
 async function fetchRelatedProducts(currentProductId) {
-  const response = await fetch(`${API_URL}/products`, {
-    cache: "no-store",
-  });
+const [productsResponse, categoriesResponse] = await Promise.all([
+  fetch(`${API_URL}/products`, { cache: "no-store" }),
+  fetch(`${API_URL}/categories`, { cache: "no-store" }),
+]);
 
-  if (!response.ok) {
-    throw new Error(`Products API failed: ${response.status}`);
-  }
+if (!productsResponse.ok) {
+  throw new Error(`Products API failed: ${productsResponse.status}`);
+}
 
-  const data = await response.json();
+const [data, categoriesData] = await Promise.all([
+  productsResponse.json(),
+  categoriesResponse.ok ? categoriesResponse.json() : { categories: [] },
+]);
 
-  if (!data.success || !Array.isArray(data.products)) {
-    throw new Error("Invalid products API response");
-  }
+if (!data.success || !Array.isArray(data.products)) {
+  throw new Error("Invalid products API response");
+}
 
-  return data.products
+const categories = categoriesData.categories || [];
+
+return data.products
     .filter(
-      (item) => String(item.id) !== String(currentProductId)
+    (item) => String(item.id) !== String(currentProductId) && item.is_active !== 0
     )
     .slice(0, 3)
     .map((item) => ({
       ...item,
       id: String(item.id),
-      category: "Groceries",
+      category:
+        categories.find(
+          (category) => String(category.id) === String(item.category_id)
+        )?.name || "Groceries",
       unit: item.unit || "1 unit",
       price: Number(item.price),
       image: resolveProductImage(item),

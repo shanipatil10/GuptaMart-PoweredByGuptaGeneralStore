@@ -16,6 +16,7 @@ const getCartByUserId = async (userId) => {
             p.stock,
             cat.name AS category,
             p.unit
+            
          FROM cart c
          LEFT JOIN cart_items ci ON c.id = ci.cart_id
          LEFT JOIN products p ON ci.product_id = p.id

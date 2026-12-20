@@ -7,8 +7,10 @@ const getAllProducts = async () => {
 
 const getProductById = async (id) => {
     const [rows] = await db.query(
-        "SELECT * FROM products WHERE id = ?",
-        [id]
+        `SELECT * FROM products
+         WHERE (id = ? OR slug = ?) AND is_active = 1
+         LIMIT 1`,
+        [id, id]
     );
 
     return rows[0];
