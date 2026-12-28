@@ -21,20 +21,23 @@ import { useCart } from "@/context/CartContext";
 export default function ProductCard({ product }) {
   const [justAdded, setJustAdded] = useState(false);
   const { addToCart } = useCart();
+  const isOutOfStock = Number(product.stock) <= 0;
 
   const href =
     product.href === null ? null : product.href ?? `/product/${product.id}`;
     console.log("Product:", product.name, "Link:", href);
     
   function handleAdd() {
-    addToCart(product, 1);
+  if (isOutOfStock) return;
 
-    setJustAdded(true);
+  addToCart(product, 1);
 
-    setTimeout(() => {
-      setJustAdded(false);
-    }, 1500);
-  }
+  setJustAdded(true);
+
+  setTimeout(() => {
+    setJustAdded(false);
+  }, 1500);
+}
 
   const cardBody = (
     <>
@@ -65,41 +68,49 @@ export default function ProductCard({ product }) {
   );
 
   return (
-    <div className="group relative rounded-2xl bg-white p-3 shadow-[0_4px_20px_rgba(45,66,50,0.06)] transition-shadow duration-200 hover:shadow-[0_8px_30px_rgba(45,66,50,0.1)]">
-      {href ? (
-        <Link
-          href={href}
-          aria-label={`View ${product.name}`}
-          className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1c6d24] focus-visible:ring-offset-2"
-        >
-          {cardBody}
-        </Link>
-      ) : (
-        <div className="block">{cardBody}</div>
-      )}
-
-      <button
-        type="button"
-        onClick={handleAdd}
-        aria-label={`Add ${product.name} to cart`}
-        className={`absolute bottom-3 right-3 flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-all duration-200 active:scale-95 ${
-          justAdded
-            ? "bg-[#88d982] text-[#0b2012]"
-            : "bg-[#1c6d24] text-white hover:bg-[#155a1d]"
-        }`}
+  <div className="group relative rounded-2xl bg-white p-3 shadow-[0_4px_20px_rgba(45,66,50,0.06)] transition-shadow duration-200 hover:shadow-[0_8px_30px_rgba(45,66,50,0.1)]">
+    {href ? (
+      <Link
+        href={href}
+        aria-label={`View ${product.name}`}
+        className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1c6d24] focus-visible:ring-offset-2"
       >
-        {justAdded ? (
-          <>
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Added
-          </>
-        ) : (
-          <>
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add
-          </>
-        )}
-      </button>
-    </div>
-  );
-}
+        {cardBody}
+      </Link>
+    ) : (
+      <div className="block">{cardBody}</div>
+    )}
+
+    <button
+      type="button"
+      onClick={handleAdd}
+      disabled={isOutOfStock}
+      aria-label={
+        isOutOfStock
+          ? `${product.name} is out of stock`
+          : `Add ${product.name} to cart`
+      }
+      className={`absolute bottom-3 right-3 flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+        isOutOfStock
+          ? "cursor-not-allowed bg-gray-200 text-gray-500"
+          : justAdded
+          ? "bg-[#88d982] text-[#0b2012]"
+          : "bg-[#1c6d24] text-white hover:bg-[#155a1d]"
+      }`}
+    >
+      {isOutOfStock ? (
+        "Out of Stock"
+      ) : justAdded ? (
+        <>
+          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+          Added
+        </>
+      ) : (
+        <>
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          Add
+        </>
+      )}
+    </button>
+  </div>
+)}

@@ -13,6 +13,8 @@ import api from "@/lib/api";
 const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Categories", href: "/categories" },
+  { label: "My Orders", href: "/orders" },
+  { label: "Admin Dashboard", href: "/admin" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];

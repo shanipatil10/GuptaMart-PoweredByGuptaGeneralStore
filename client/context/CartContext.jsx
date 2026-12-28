@@ -128,8 +128,11 @@ useEffect(() => {
           setIsCartReady(true);
         }
       } catch (error) {
-        console.error("Cart sync failed:", error);
-      } finally {
+  console.error("Cart sync status:", error.response?.status);
+  console.error("Cart sync backend message:", error.response?.data);
+  console.error("Cart sync request:", error.config?.data);
+}
+      finally {
         if (!cancelled) {
           setIsSyncing(false);
           setIsCartReady(true);

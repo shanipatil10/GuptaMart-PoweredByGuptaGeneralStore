@@ -41,7 +41,7 @@ export async function createOrder(orderData) {
     id: order.id,
     placedAt: order.created_at || new Date().toISOString(),
     total: Number(order.total_amount),
-    itemCount: order.items.reduce(
+    itemCount: (order.items || []).reduce(
       (sum, item) => sum + Number(item.quantity),
       0
     ),

@@ -1,11 +1,30 @@
+
 import { auth } from "./firebase";
+import { onAuthStateChanged } from "firebase/auth";
 
-export async function getAuthToken() {
-  const user = auth.currentUser;
+export function getAuthToken() {
+  return new Promise((resolve, reject) => {
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (user) => {
+        unsubscribe();
 
-  if (!user) {
-    throw new Error("User is not authenticated");
-  }
+        if (!user) {
+          reject(new Error("User is not authenticated"));
+          return;
+        }
 
-  return await user.getIdToken();
+        try {
+          const token = await user.getIdToken();
+          resolve(token);
+        } catch (error) {
+          reject(error);
+        }
+      },
+      (error) => {
+        unsubscribe();
+        reject(error);
+      }
+    );
+  });
 }

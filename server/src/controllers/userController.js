@@ -21,6 +21,40 @@ const getUsers = async (req, res) => {
     }
 };
 
+
+ // SEARCH USERS
+const searchUsers = async (req, res) => {
+    try {
+        const { search } = req.query;
+
+        if (!search || !search.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Search term is required."
+            });
+        }
+
+        const users = await userService.searchUsers(
+            search.trim()
+        );
+
+        return res.status(200).json({
+            success: true,
+            count: users.length,
+            users
+        });
+
+    } catch (error) {
+        console.error("Search Users Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to search users."
+        });
+    }
+};
+
+
 // GET USER BY ID
 const getUserById = async (req, res) => {
     try {
@@ -192,6 +226,65 @@ const checkUser = async (req, res) => {
     }
 };
 
+//making new admin 
+const updateUserRole = async (req, res) => {
+    try {
+        const targetUserId = req.params.id;
+        const { role } = req.body;
+        const actorFirebaseUid = req.user.uid;
+
+        const user = await userService.updateUserRole(
+            targetUserId,
+            role,
+            actorFirebaseUid
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "User role updated successfully",
+            user
+        });
+
+    } catch (error) {
+        console.error("Update User Role Error:", error);
+
+        if (error.message === "INVALID_ROLE") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid role"
+            });
+        }
+
+        if (error.message === "FORBIDDEN") {
+            return res.status(403).json({
+                success: false,
+                message: "You are not authorized to change user roles"
+            });
+        }
+
+        if (error.message === "USER_NOT_FOUND") {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        if (
+            error.message === "CANNOT_CHANGE_OWN_ROLE" ||
+            error.message === "LAST_ADMIN"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "This admin role change is not allowed"
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update user role"
+        });
+    }
+};
 
 
 module.exports = {
@@ -199,7 +292,9 @@ module.exports = {
     getUserById,
     createUser,
     updateUser,
+    updateUserRole,
     deleteUser,
     syncUser,
-    checkUser
+    checkUser,
+    searchUsers,
 };
