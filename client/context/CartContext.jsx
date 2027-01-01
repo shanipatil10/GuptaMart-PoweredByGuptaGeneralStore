@@ -11,11 +11,12 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import api from "@/lib/api";
+import { resolveProductImage } from "@/lib/product-image";
 
 const CartContext = createContext(null);
 const STORAGE_KEY = "guptamart-cart";
 
-function mapDatabaseCart(rows) {
+  function mapDatabaseCart(rows) {
   return rows.map((row) => ({
     id: row.product_id,
     cartItemId: row.cart_item_id,
@@ -23,7 +24,10 @@ function mapDatabaseCart(rows) {
     category: row.category,
     unit: row.unit,
     price: Number(row.price),
-    image: row.image_url,
+    image: resolveProductImage({
+      name: row.name,
+      image_url: row.image_url,
+    }),
     quantity: Number(row.quantity),
     stock: Number(row.stock),
   }));
@@ -213,7 +217,7 @@ useEffect(() => {
           category: product.category,
           unit: product.unit,
           price: Number(product.price),
-          image: product.image,
+          image: resolveProductImage(product),
           quantity: Math.min(requestedQuantity, stock),
           stock,
         },

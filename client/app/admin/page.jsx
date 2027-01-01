@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import api from "@/lib/api";
 import {
@@ -62,7 +62,11 @@ export default function AdminDashboard() {
 });
 
 const [recentOrders, setRecentOrders] = useState([]);
+const [allOrders, setAllOrders] = useState([]);
+const [allCustomers, setAllCustomers] = useState([]);
+const [allProducts, setAllProducts] = useState([]);
 const [totalProducts, setTotalProducts] = useState(0);
+const [searchQuery, setSearchQuery] = useState("");
 
 const [lowStockProducts, setLowStockProducts] = useState([]);
 
@@ -78,23 +82,26 @@ useEffect(() => {
             const [
                 statsResponse,
                 ordersResponse,
-                productsResponse
+                productsResponse,
+                customersResponse
             ] = await Promise.all([
                 api.get("/orders/admin/dashboard-stats"),
                 api.get("/orders/admin/all"),
-                api.get("/products")
+                api.get("/products"),
+                api.get("/users")
             ]);
 
             // Dashboard Stats
             setDashboardStats(statsResponse.data.stats);
 
             // Recent Orders
-            setRecentOrders(
-                ordersResponse.data.orders.slice(0, 4)
-            );
+            const orders = ordersResponse.data.orders || [];
+            setAllOrders(orders);
+            setRecentOrders(orders.slice(0, 4));
 
             // All Products
             const products = productsResponse.data.products || [];
+            setAllProducts(products);
 
             // Total Products Count
             setTotalProducts(products.length);
@@ -105,6 +112,10 @@ useEffect(() => {
                     (product) => Number(product.stock) <= 10
                 )
             );
+
+            const customers =
+                customersResponse.data.users || customersResponse.data || [];
+            setAllCustomers(Array.isArray(customers) ? customers : []);
         } catch (err) {
             console.error("Dashboard Fetch Error:", err);
 
@@ -150,6 +161,66 @@ const stats = [
     color: "bg-rose-50 text-rose-700",
   },
 ];
+
+const searchResults = useMemo(() => {
+  const query = searchQuery.trim().toLowerCase();
+  if (!query) return [];
+
+  const normalizedOrderId = query
+    .replace(/^#?gm[- ]?/i, "")
+    .replace(/^#/, "");
+
+  const customerMatches = allCustomers
+    .filter((customer) => {
+      const name = String(
+        customer.name || customer.full_name || ""
+      ).toLowerCase();
+      const email = String(customer.email || "").toLowerCase();
+
+      return name.includes(query) || email.includes(query);
+    })
+    .map((customer) => ({
+      id: `customer-${customer.id}`,
+      title: customer.name || customer.full_name || "Customer",
+      subtitle: customer.email || "No email",
+      href: "/admin/customers",
+      type: "Customer",
+    }));
+
+  const orderMatches = allOrders
+    .filter((order) => {
+      const orderId = String(order.id);
+      const customerName = String(order.customer_name || "").toLowerCase();
+      return (
+        orderId.includes(normalizedOrderId) ||
+        `gm-${String(order.id).padStart(4, "0")}`
+          .toLowerCase()
+          .includes(query) ||
+        customerName.includes(query)
+      );
+    })
+    .map((order) => ({
+      id: `order-${order.id}`,
+      title: `Order #GM-${String(order.id).padStart(4, "0")}`,
+      subtitle: order.customer_name || "Customer",
+      href: "/admin/orders",
+      type: "Order",
+    }));
+
+  const productMatches = allProducts
+    .filter((product) =>
+      String(product.name || "").toLowerCase().includes(query)
+    )
+    .map((product) => ({
+      id: `product-${product.id}`,
+      title: product.name,
+      subtitle: `${product.category || "Product"} · ${product.stock} in stock`,
+      href: "/admin/products",
+      type: "Product",
+    }));
+
+  return [...customerMatches, ...orderMatches, ...productMatches].slice(0, 8);
+}, [allCustomers, allOrders, allProducts, searchQuery]);
 
   return (
     <div className="min-h-screen bg-[#f7f8f5] text-[#202820]">
@@ -262,12 +333,47 @@ const stats = [
           </div>
 
           <div className="flex items-center gap-3 sm:gap-5">
-            <div className="hidden items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 md:flex">
-              <Search size={16} className="text-gray-400" />
-              <input
-                placeholder="Search..."
-                className="w-32 bg-transparent text-sm outline-none placeholder:text-gray-400"
-              />
+            <div className="relative hidden md:block">
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
+                <Search size={16} className="text-gray-400" />
+                <input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Name, email, order ID, product..."
+                  className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                />
+              </div>
+
+              {searchQuery.trim() && (
+                <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[360px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+                  {searchResults.length > 0 ? (
+                    searchResults.map((result) => (
+                      <Link
+                        key={result.id}
+                        href={result.href}
+                        onClick={() => setSearchQuery("")}
+                        className="flex items-center justify-between gap-4 border-b border-gray-100 px-4 py-3 last:border-0 hover:bg-gray-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-gray-800">
+                            {result.title}
+                          </p>
+                          <p className="truncate text-xs text-gray-400">
+                            {result.subtitle}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-[#eaf3eb] px-2 py-1 text-[10px] font-semibold text-[#1e5631]">
+                          {result.type}
+                        </span>
+                      </Link>
+                    ))
+                  ) : (
+                    <p className="px-4 py-5 text-center text-sm text-gray-500">
+                      No matching customer, order or product.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <button className="relative rounded-xl border border-gray-200 p-2.5 text-gray-500 hover:bg-gray-50">

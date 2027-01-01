@@ -50,6 +50,7 @@ export default function CheckoutPage() {
     }
 
     setIsSubmitting(true);
+    setSubmitError("");
     try {
       const result = await createOrder({
         customer: values,
@@ -66,11 +67,15 @@ export default function CheckoutPage() {
       setOrder(result);
     }
      catch (error) {
-  console.error("Failed to place order:", error);
-  setSubmitError("We couldn't place your order. Please try again.");
-} finally {
-  setIsSubmitting(false);
-} 
+      console.error("Failed to place order:", error);
+      setSubmitError(
+        error.response?.data?.message ||
+          error.message ||
+          "We couldn't place your order. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   if (order) {

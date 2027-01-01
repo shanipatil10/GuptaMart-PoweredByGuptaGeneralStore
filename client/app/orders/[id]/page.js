@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { resolveProductImage } from "@/lib/product-image";
 
 export default function OrderDetailsPage() {
   const params = useParams();
@@ -26,6 +27,10 @@ const getImageUrl = (imageUrl) => {
   if (!imageUrl) return null;
 
   if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+    return imageUrl;
+  }
+
+  if (imageUrl.startsWith("/images/")) {
     return imageUrl;
   }
 
@@ -274,17 +279,23 @@ const getImageUrl = (imageUrl) => {
                   className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-5 last:border-0 last:pb-0"
                 >
                   <div className="flex items-center gap-4">
-                    {item.image_url ? (
-                      <img
-                            src={getImageUrl(item.image_url)}
-                            alt={item.name}
-                            className="h-16 w-16 rounded-lg border border-gray-100 object-cover"
-                        />
-                         ) : (
-                              <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-gray-100 text-2xl">
-    🛒
-                              </div>
-                             )}
+                     <img
+                       src={getImageUrl(
+                            resolveProductImage({
+                              name: item.name,
+                              image_url: item.image_url,
+      })
+                               )}
+                         alt={item.name}
+                    className="h-16 w-16 rounded-lg border border-gray-100 object-cover"
+               onError={(e) => {
+                         const fallback = item.name?.toLowerCase().includes("butter")
+                           ? "/images/products/Amul-Butter-100g.jpg"
+                           : "/images/products/milk.png";
+                         e.currentTarget.onerror = null;
+                         e.currentTarget.src = fallback;
+                    }}
+                                />
 
                     <div>
                       <h3 className="font-semibold text-gray-900">

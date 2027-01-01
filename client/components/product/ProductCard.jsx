@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState} from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus, Check } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { resolveProductImage } from "@/lib/product-image";
 
 /**
  * ProductCard
@@ -22,15 +23,27 @@ export default function ProductCard({ product }) {
   const [justAdded, setJustAdded] = useState(false);
   const { addToCart } = useCart();
   const isOutOfStock = Number(product.stock) <= 0;
+  const [imageLoaded, setImageLoaded] = useState(false);
+const [imageFailed, setImageFailed] = useState(false);
 
   const href =
     product.href === null ? null : product.href ?? `/product/${product.id}`;
-    console.log("Product:", product.name, "Link:", href);
     
+    const imageSrc = resolveProductImage(product);
+   
+    
+
   function handleAdd() {
   if (isOutOfStock) return;
 
-  addToCart(product, 1);
+  addToCart(
+  {
+    ...product,
+    image: imageSrc,
+  },
+  1
+);
+
 
   setJustAdded(true);
 
@@ -41,15 +54,37 @@ export default function ProductCard({ product }) {
 
   const cardBody = (
     <>
-      <div className="relative aspect-square overflow-hidden rounded-xl bg-[#ebf7ea]">
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
-        />
-      </div>
+      
+<div className="relative aspect-square overflow-hidden rounded-xl bg-[#ebf7ea]">
+  {!imageLoaded && (
+    <div className="absolute inset-0 flex items-center justify-center bg-[#ebf7ea]">
+      <span className="text-sm font-medium capitalize text-[#4e6452]">
+        {product.name}
+      </span>
+    </div>
+  )}
+
+  {!imageFailed && (
+    <Image
+      src={imageSrc}      
+      alt={product.name}
+      fill
+      unoptimized
+      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+      
+      className={`object-cover transition-opacity duration-300 ${
+        imageLoaded ? "opacity-100" : "opacity-0"
+      }`}
+      
+      onLoad={() => setImageLoaded(true)}
+      onError={() => {
+        setImageFailed(true);
+        setImageLoaded(false);
+      }}
+    />
+  )}
+</div>
+
 
       <div className="mt-3 space-y-1 pr-14">
         <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#4e6452]">

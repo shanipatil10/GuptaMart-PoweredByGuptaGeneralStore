@@ -50,6 +50,7 @@ export default function ProductDetails({ product }) {
             alt={product.name}
             fill
             priority
+            unoptimized
             sizes="(max-width: 768px) 100vw, 50vw"
             className="object-cover"
           />
@@ -73,7 +74,14 @@ export default function ProductDetails({ product }) {
                     : "opacity-70 hover:opacity-100"
                 }`}
               >
-                <Image src={src} alt="" fill sizes="64px" className="object-cover" />
+                <Image
+  src={src}
+  alt=""
+  fill
+  unoptimized
+  sizes="64px"
+  className="object-cover"
+/>
               </button>
             ))}
           </div>

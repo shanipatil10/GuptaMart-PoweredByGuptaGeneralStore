@@ -123,7 +123,14 @@ function SearchResultRow({ product, onSelect }) {
       className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 ease-out hover:bg-[#ebf7ea] focus-visible:bg-[#ebf7ea] focus-visible:outline-none"
     >
       <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#ebf7ea]">
-        <Image src={product.image} alt="" fill sizes="44px" className="object-cover" />
+        <Image
+  src={product.image}
+  alt=""
+  fill
+  unoptimized
+  sizes="44px"
+  className="object-cover"
+/>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[#1a1c19]">

@@ -121,30 +121,60 @@ const createProduct = async (productData) => {
     const {
         category_id,
         name,
-        slug,
         description,
         price,
         stock,
-        unit
+        unit,
+        image_url
     } = productData;
 
+    // Generate slug automatically from product name
+    let finalSlug = String(name || "")
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+    // Prevent duplicate slugs
+    let uniqueSlug = finalSlug;
+    let counter = 2;
+
+    while (true) {
+        const [existing] = await db.query(
+            "SELECT id FROM products WHERE slug = ? LIMIT 1",
+            [uniqueSlug]
+        );
+
+        if (existing.length === 0) {
+            break;
+        }
+
+        uniqueSlug = `${finalSlug}-${counter}`;
+        counter++;
+    }
+
+    // Insert product
     const [result] = await db.query(
         `INSERT INTO products
-        (category_id, name, slug, description, price, stock, unit)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        (category_id, name, slug, description, price, stock, unit, image_url)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             category_id,
             name,
-            slug,
-            description,
+            uniqueSlug,
+            description || null,
             price,
             stock,
-            unit
+            unit,
+            image_url || null
         ]
     );
 
     return await getProductById(result.insertId);
 };
+
 
 
 const updateProduct = async (id, productData) => {
@@ -155,7 +185,8 @@ const updateProduct = async (id, productData) => {
         price,
         stock,
         unit,
-        category_id
+        category_id,
+        image_url
     } = productData;
 
     // Generate slug automatically if frontend doesn't send it
@@ -175,16 +206,18 @@ const updateProduct = async (id, productData) => {
              description = ?,
              price = ?,
              stock = ?,
-             unit = ?
+             unit = ?,
+             image_url = ?
          WHERE id = ?`,
         [
             category_id,
             name,
             finalSlug,
-            description,
+            description || null,
             price,
             stock,
             unit,
+            image_url || null,
             id
         ]
     );
