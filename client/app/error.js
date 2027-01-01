@@ -7,9 +7,8 @@ import Footer from "@/components/layout/Footer";
 
 export default function GlobalError({ error, reset }) {
   function handleTryAgain() {
-    reset();
-    throw new Error("Test error boundary");
-  }
+  window.location.reload();
+}
   
   return (
     <>

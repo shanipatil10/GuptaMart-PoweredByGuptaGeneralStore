@@ -145,14 +145,27 @@ const addItemToCart = async (req, res) => {
             cartItemId
         });
 
-    } catch (error) {
-        console.error("Add Cart Item Error:", error);
+    } 
+       catch (error) {
+    console.error("Add Cart Item Error:", error);
 
-        res.status(500).json({
+    if (
+        error.message === "Quantity must be a positive integer" ||
+        error.message === "Requested quantity exceeds available stock" ||
+        error.message === "Product not found"
+    ) {
+        return res.status(400).json({
             success: false,
-            message: "Failed to add product to cart"
+            message: error.message
         });
     }
+
+    return res.status(500).json({
+        success: false,
+        message: "Failed to add product to cart"
+    });
+}
+    
 };
 
 // UPDATE CART ITEM

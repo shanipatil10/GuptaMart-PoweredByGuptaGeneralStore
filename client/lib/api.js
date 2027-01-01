@@ -14,9 +14,8 @@ api.interceptors.request.use(
       const token = await getAuthToken();
 
       config.headers.Authorization = `Bearer ${token}`;
-    } catch {
-      // Request can continue without a token.
-      // Protected backend routes will reject unauthenticated requests.
+        } catch (error) {
+      console.error("Firebase token fetch failed:", error.message);
     }
 
     return config;

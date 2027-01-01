@@ -15,12 +15,13 @@ export function validateDeliveryForm(values) {
     errors.name = "Name looks too short.";
   }
 
-  const digitsOnly = values.mobile.replace(/\D/g, "");
-  if (!values.mobile.trim()) {
-    errors.mobile = "Please enter your mobile number.";
-  } else if (!/^[6-9]\d{9}$/.test(digitsOnly) || digitsOnly.length > 10) {
-    errors.mobile = "Enter a valid 10-digit mobile number.";
-  }
+  const mobile = values.mobile.trim();
+
+if (!mobile) {
+  errors.mobile = "Please enter your mobile number.";
+} else if (!/^[6-9]\d{9}$/.test(mobile)) {
+  errors.mobile = "Enter a valid 10-digit mobile number.";
+}
 
   if (!values.address.trim()) {
     errors.address = "Please enter your delivery address.";

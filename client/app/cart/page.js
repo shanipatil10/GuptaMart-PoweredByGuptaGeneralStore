@@ -10,10 +10,10 @@ import EmptyCart from "@/components/cart/EmptyCart";
 import { useCart } from "@/context/CartContext";
 
 export default function CartPage() {
-  const { cartItems, isHydrated } = useCart();
+  const { cartItems, isHydrated ,isCartReady} = useCart();
 
   // Prevent the server/client mismatch while localStorage is loading.
-  if (!isHydrated) {
+  if (!isHydrated || !isCartReady) {
     return (
       <>
         <Navbar />

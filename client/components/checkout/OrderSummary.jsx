@@ -31,7 +31,14 @@ export default function OrderSummary({ onPlaceOrder, isSubmitting }) {
         {cartItems.map((item) => (
           <li key={item.id} className="flex items-center gap-3">
             <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-[#ebf7ea]">
-              <Image src={item.image} alt={item.name} fill sizes="44px" className="object-cover" />
+              <Image
+                src={item.image}
+                alt={item.name}
+                fill
+                unoptimized
+                sizes="44px"
+                className="object-cover"
+              />
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-[#1a1c19]">{item.name}</p>

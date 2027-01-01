@@ -8,26 +8,39 @@ import { Search, ShoppingCart, User, Menu, X, Leaf } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/context/CartContext";
-import { PRODUCTS } from "@/lib/data/products";
+import api from "@/lib/api";
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Categories", href: "/categories" },
+  { label: "My Orders", href: "/orders" },
+  { label: "Admin Dashboard", href: "/admin" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];
 
-// products.js is the canonical source — search reads straight from it,
-// no second product list.
-const ALL_PRODUCTS = Object.values(PRODUCTS);
+function resolveSearchImage(product) {
+  if (product.image_url) return product.image_url;
 
-function searchProducts(query) {
+  const name = String(product.name || "").toLowerCase();
+  if (name.includes("butter")) return "/images/products/Amul-Butter-100g.jpg";
+  if (name.includes("milk")) return "/images/products/milk.png";
+  if (name.includes("tomato")) return "/images/products/tomatoes.png";
+  if (name.includes("atta")) return "/images/products/atta.png";
+  if (name.includes("biscuit") || name.includes("parle")) return "/images/products/parle-g.png";
+  return "/images/products/milk.png";
+}
+
+function searchProducts(query, products) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return ALL_PRODUCTS.filter(
+  const words = q.split(/\s+/).filter(Boolean);
+
+  return products.filter(
     (product) =>
-      product.name.toLowerCase().includes(q) ||
-      product.category.toLowerCase().includes(q)
+      words.every((word) =>
+        `${product.name} ${product.category} ${product.unit}`.toLowerCase().includes(word)
+      )
   );
 }
 
@@ -110,7 +123,14 @@ function SearchResultRow({ product, onSelect }) {
       className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 ease-out hover:bg-[#ebf7ea] focus-visible:bg-[#ebf7ea] focus-visible:outline-none"
     >
       <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#ebf7ea]">
-        <Image src={product.image} alt="" fill sizes="44px" className="object-cover" />
+        <Image
+  src={product.image}
+  alt=""
+  fill
+  unoptimized
+  sizes="44px"
+  className="object-cover"
+/>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[#1a1c19]">
@@ -140,8 +160,47 @@ function SearchBar({ className = "" }) {
 
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
+  const [products, setProducts] = useState([]);
 
-  const results = searchProducts(query);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSearchProducts() {
+      try {
+        const [productsResponse, categoriesResponse] = await Promise.all([
+          api.get("/products"),
+          api.get("/categories"),
+        ]);
+        if (cancelled) return;
+
+        const categories = categoriesResponse.data.categories || [];
+        const liveProducts = (productsResponse.data.products || [])
+          .filter((item) => item.is_active !== 0)
+          .map((item) => ({
+            ...item,
+            id: String(item.id),
+            category:
+              categories.find(
+                (category) => String(category.id) === String(item.category_id)
+              )?.name || "Groceries",
+            unit: item.unit || "1 unit",
+            price: Number(item.price),
+            image: resolveSearchImage(item),
+          }));
+
+        setProducts(liveProducts);
+      } catch (error) {
+        console.error("Failed to load search products:", error);
+      }
+    }
+
+    loadSearchProducts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const results = searchProducts(query, products);
   const showDropdown = isOpen && query.trim().length > 0;
 
   useEffect(() => {
@@ -163,6 +222,11 @@ function SearchBar({ className = "" }) {
     if (event.key === "Escape") {
       setIsOpen(false);
       event.currentTarget.blur();
+    }
+
+    if (event.key === "Enter" && results.length > 0) {
+      event.preventDefault();
+      handleSelect(results[0]);
     }
   }
 

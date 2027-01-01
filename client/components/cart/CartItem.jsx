@@ -51,6 +51,7 @@ export default function CartItem({ item }) {
           src={item.image}
           alt={item.name}
           fill
+          unoptimized
           sizes="96px"
           className="object-cover transition-transform duration-300 hover:scale-105"
         />
@@ -74,6 +75,7 @@ export default function CartItem({ item }) {
           <QuantitySelector
             value={item.quantity}
             onChange={handleQuantityChange}
+            max={Number(item.stock ?? 20)}
           />
         </div>
       </div>

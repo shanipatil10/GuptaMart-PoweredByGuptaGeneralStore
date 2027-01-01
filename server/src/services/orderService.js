@@ -22,6 +22,18 @@ const getOrdersByUserId = async (userId) => {
 
     return rows;
 };
+// GET ORDERS BY STATUS
+const getOrdersByStatus = async (orderStatus) => {
+    const [rows] = await db.query(
+        `SELECT *
+         FROM orders
+         WHERE order_status = ?
+         ORDER BY created_at DESC`,
+        [orderStatus]
+    );
+
+    return rows;
+};
 
 // GET ORDER BY ID
 const getOrderById = async (id) => {
@@ -150,21 +162,112 @@ const getOrderDetailsForUser = async (orderId, userId) => {
         items
     };
 };
+//update order status
 
 const updateOrderStatus = async (id, order_status) => {
-    const [result] = await db.query(
-        `UPDATE orders
-         SET order_status = ?
-         WHERE id = ?`,
-        [order_status, id]
-    );
+    const connection = await db.getConnection();
 
-    if (result.affectedRows === 0) {
-        return null;
-    }
+    try {
+        await connection.beginTransaction();
 
-    return await getOrderById(id);
+        // 1. Lock order row
+        const [orders] = await connection.query(
+            `SELECT id, order_status
+             FROM orders
+             WHERE id = ?
+             FOR UPDATE`,
+            [id]
+        );
+
+        if (orders.length === 0) {
+            await connection.rollback();
+            return null;
+        }
+
+        const currentStatus = orders[0].order_status;
+
+        // 2. Same status: no changes required
+        if (currentStatus === order_status) {
+            await connection.commit();
+            return await getOrderById(id);
+        }
+
+        // 3. Validate allowed status transitions
+
+const allowedTransitions = {
+    Pending: ["Confirmed", "Cancelled"],
+    Confirmed: ["Packed", "Cancelled"],
+    Packed: ["Delivered", "Cancelled"],
+    Delivered: [],
+    Cancelled: []
 };
+
+if (!allowedTransitions[currentStatus]?.includes(order_status)) {
+    throw new Error(
+        `Invalid order status transition: ${currentStatus} -> ${order_status}`
+    );
+}
+
+        // 4. Delivered orders cannot be cancelled
+        if (
+            currentStatus === "Delivered" &&
+            order_status === "Cancelled"
+        ) {
+            throw new Error(
+                "Delivered orders cannot be cancelled."
+            );
+        }
+
+        // 5. Restore stock when cancelling
+        if (order_status === "Cancelled") {
+
+            const [orderItems] = await connection.query(
+                `SELECT product_id, quantity
+                 FROM order_items
+                 WHERE order_id = ?`,
+                [id]
+            );
+
+            for (const item of orderItems) {
+                await connection.query(
+                    `UPDATE products
+                     SET stock = stock + ?
+                     WHERE id = ?`,
+                    [
+                        item.quantity,
+                        item.product_id
+                    ]
+                );
+            }
+        }
+
+        // 6. Update order status
+        await connection.query(
+            `UPDATE orders
+             SET order_status = ?
+             WHERE id = ?`,
+            [order_status, id]
+        );
+
+        // 7. Commit transaction
+        await connection.commit();
+
+        // 8. Return updated order
+        return await getOrderById(id);
+
+    } catch (error) {
+
+        await connection.rollback();
+
+        console.error("Update Order Status Error:", error);
+
+        throw error;
+
+    } finally {
+        connection.release();
+    }
+};
+
 
 // GET CART ITEMS FOR CHECKOUT
 const getCartItemsForCheckout = async (userId) => {
@@ -337,6 +440,177 @@ const checkout = async (orderData) => {
         connection.release();
     }
 };
+// GET ADMIN DASHBOARD STATS
+const getAdminDashboardStats = async () => {
+    const [rows] = await db.query(`
+        SELECT
+            COUNT(*) AS totalOrders,
+
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN order_status != 'Cancelled'
+                        THEN total_amount
+                        ELSE 0
+                    END
+                ), 0
+            ) AS totalRevenue,
+
+            SUM(
+                CASE
+                    WHEN order_status = 'Pending'
+                    THEN 1
+                    ELSE 0
+                END
+            ) AS pendingOrders
+
+        FROM orders
+    `);
+
+    return rows[0];
+};
+
+
+ // GET MONTHLY REVENUE ANALYTICS
+const getMonthlyRevenue = async () => {
+    const [rows] = await db.query(`
+        SELECT
+            DATE_FORMAT(created_at, '%Y-%m') AS month,
+            DATE_FORMAT(created_at, '%b %Y') AS monthLabel,
+
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN order_status != 'Cancelled'
+                        THEN total_amount
+                        ELSE 0
+                    END
+                ), 0
+            ) AS monthlyRevenue
+
+        FROM orders
+
+        WHERE created_at >= DATE_FORMAT(
+            DATE_SUB(CURDATE(), INTERVAL 11 MONTH),
+            '%Y-%m-01'
+        )
+
+        GROUP BY
+    DATE_FORMAT(created_at, '%Y-%m'),
+    DATE_FORMAT(created_at, '%b %Y')
+
+ORDER BY
+    DATE_FORMAT(created_at, '%Y-%m')
+    `);
+
+    return rows;
+};
+
+
+ // GET TOP SELLING PRODUCTS
+const getTopSellingProducts = async () => {
+    const [rows] = await db.query(`
+        SELECT
+            p.id AS productId,
+            p.name AS productName,
+
+            SUM(oi.quantity) AS totalQuantitySold,
+
+            SUM(oi.quantity * oi.price) AS totalRevenue
+
+        FROM order_items oi
+
+        JOIN orders o
+            ON oi.order_id = o.id
+
+        JOIN products p
+            ON oi.product_id = p.id
+
+        WHERE o.order_status != 'Cancelled'
+
+        GROUP BY
+            p.id,
+            p.name
+
+        ORDER BY
+            totalQuantitySold DESC
+
+        LIMIT 5
+    `);
+
+    return rows;
+};
+
+// CANCEL ORDER BY USER
+const cancelOrderForUser = async (orderId, userId) => {
+    const connection = await db.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        // Find user's order and lock the row
+        const [orders] = await connection.query(
+            `SELECT id, order_status
+             FROM orders
+             WHERE id = ? AND user_id = ?
+             FOR UPDATE`,
+            [orderId, userId]
+        );
+
+        if (orders.length === 0) {
+            await connection.rollback();
+            return null;
+        }
+
+        const currentStatus = orders[0].order_status;
+
+        // Allow cancellation only for Pending and Confirmed
+        if (!["Pending", "Confirmed"].includes(currentStatus)) {
+            throw new Error(
+                `Order cannot be cancelled when status is ${currentStatus}.`
+            );
+        }
+
+        // Get ordered products
+        const [orderItems] = await connection.query(
+            `SELECT product_id, quantity
+             FROM order_items
+             WHERE order_id = ?`,
+            [orderId]
+        );
+
+        // Restore product stock
+        for (const item of orderItems) {
+            await connection.query(
+                `UPDATE products
+                 SET stock = stock + ?
+                 WHERE id = ?`,
+                [item.quantity, item.product_id]
+            );
+        }
+
+        // Update order status
+        await connection.query(
+            `UPDATE orders
+             SET order_status = 'Cancelled'
+             WHERE id = ?`,
+            [orderId]
+        );
+
+        await connection.commit();
+
+        return await getOrderById(orderId);
+
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+
+    } finally {
+        connection.release();
+    }
+};
+
+
 
 module.exports = {
     getAllOrders,
@@ -350,5 +624,10 @@ module.exports = {
     getOrderItems,
     updateOrderStatus,
     getCartItemsForCheckout,
-    checkout
+    checkout,
+    getAdminDashboardStats,
+    getMonthlyRevenue,
+    getTopSellingProducts,
+    getOrdersByStatus,
+    cancelOrderForUser,
 };
